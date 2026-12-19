@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+upstream/
+results/*.log
+results/quick.json
+.DS_Store
+.vercel
+.env
+*.egg-info/

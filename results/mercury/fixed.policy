@@ -1,0 +1,6 @@
+mercury-quote-policy 1
+kind fixed
+name fixed
+depth 0.6666666666666666
+q_max 20
+end

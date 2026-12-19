@@ -1,0 +1,15 @@
+mm-lab is an independent JAX re-implementation of the market-making
+environments, reward and baseline agents described in:
+
+  mbt_gym — https://github.com/JJJerome/mbt_gym
+  Copyright (c) 2018, Joseph Jerome. BSD 3-Clause License.
+  Jerome, Sánchez-Betancourt, Savani, Herdegen (2023), "Mbt-gym: Reinforcement
+  learning for model-based limit order book trading", ICAIF '23.
+
+No mbt_gym source code is included in this repository. The tests and
+scripts/upstream_ref.py import an unmodified local clone of mbt_gym (in
+upstream/, not committed) to compare the two implementations.
+
+site/engine/mercury.{mjs,wasm} is a build of Mercury
+(https://github.com/kido-ops/mercury), MIT License, itself extended from
+https://github.com/ko-mode/mercury-exchange-simulator (MIT).

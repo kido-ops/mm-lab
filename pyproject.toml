@@ -1,0 +1,28 @@
+[project]
+name = "mm-lab"
+version = "0.1.0"
+description = "Reinforcement-learning market making in JAX, checked against the closed-form optimum and deployed inside the Mercury exchange simulator"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "jax==0.4.38",
+  "jaxlib==0.4.38",
+  "optax==0.2.5",
+  "numpy>=2.0",
+  "scipy>=1.13",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+# Only needed to run the original mbt_gym side by side (tests and scripts/upstream_ref.py).
+upstream = ["gym==0.26.2", "torch"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["mmlab"]

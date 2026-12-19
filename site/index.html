@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning to make markets</title>
+<meta name="description" content="A reinforcement-learning market maker trained on thousands of simulated markets in JAX, checked against the closed-form optimum, stress-tested where the formula's assumptions fail, then deployed inside Mercury, a C++ exchange, to measure what the model gets wrong.">
+<meta property="og:title" content="Learning to make markets">
+<meta property="og:description" content="A learned market maker against the closed-form optimum: in the textbook market, in markets that break its assumptions, and inside a real matching engine.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050505'/%3E%3Cpath d='M6 21h8v-4H6zM18 15h8v-4h-8z' fill='%235fd4c4'/%3E%3Cpath d='M15 16h2' stroke='%23ffa31a' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="doc">
+  <div class="top">
+    <span><b>MM-LAB</b> · reinforcement learning × market microstructure</span>
+    <nav>
+      <a href="#live">Live</a>
+      <a href="#optimum">Optimum</a>
+      <a href="#regimes">Regimes</a>
+      <a href="#market">In the market</a>
+      <a href="#engineering">Engineering</a>
+      <a href="https://github.com/kido-ops/mm-lab">GitHub</a>
+    </nav>
+  </div>
+
+  <header class="hd">
+    <div class="kicker">RESEARCH NOTE · JAX · C++20 · WEBASSEMBLY</div>
+    <h1>Learning to make markets, then <em>trading</em> in one.</h1>
+    <p class="lede" id="lede">
+      A market maker quotes a bid and an ask and earns the spread, as long as its inventory does not
+      run away. There is a textbook answer for how to quote, the <i>Cartea–Jaimungal formula</i>. I trained a
+      <b>neural market maker</b> on thousands of simulated markets at once, checked it against that optimum,
+      broke the formula's assumptions one at a time, and finally let both trade inside
+      <a href="https://mercury-sim.vercel.app">Mercury</a>, the exchange I built.
+    </p>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <section id="live">
+    <h2><span class="n">01</span>Same market, two market makers</h2>
+    <p>
+      Two copies of Mercury's agent-based market run below with the same random seed: market makers, retail
+      flow, trend followers, informed traders and institutions, all trading through the C++ matching engine
+      compiled to WebAssembly. In one copy the extra market maker is the <span class="k-rl">learned policy</span>; in the
+      other it is the <span class="k-cj">formula</span>. Each quotes one 50-lot clip per side and re-quotes every 3 seconds of
+      market time.
+    </p>
+    <div class="live" id="duel">
+      <div class="bar">
+        <span><b data-clock>day 1 · 09:30</b> · <span data-episode>episode 1</span> · seed <b data-seed>7</b></span>
+        <div class="ctl">
+          <button type="button" data-play aria-pressed="true">Pause</button>
+          <button type="button" data-reseed>New seed</button>
+          <label>Speed <input type="range" data-speed min="30" max="1200" step="30" value="120" aria-label="Simulation speed"></label>
+        </div>
+      </div>
+      <div class="cards">
+        <div class="card" data-side="rl" style="--c:var(--rl)">
+          <span class="who">Learned (PPO)</span>
+          <b class="pnl" data-pnl>$0</b>
+          <dl><dt>Inventory</dt><dd data-inv>0</dd><dt>Volume traded</dt><dd data-fills>0</dd><dt>Quoted spread</dt><dd data-spread>—</dd></dl>
+          <div class="invtrack" aria-hidden="true"><i data-invbar></i></div>
+        </div>
+        <div class="card" data-side="cj" style="--c:var(--cj)">
+          <span class="who">Formula (Cartea–Jaimungal)</span>
+          <b class="pnl" data-pnl>$0</b>
+          <dl><dt>Inventory</dt><dd data-inv>0</dd><dt>Volume traded</dt><dd data-fills>0</dd><dt>Quoted spread</dt><dd data-spread>—</dd></dl>
+          <div class="invtrack" aria-hidden="true"><i data-invbar></i></div>
+        </div>
+      </div>
+      <canvas class="race" role="img" aria-label="Cumulative P&amp;L of both market makers over time"></canvas>
+      <div class="foot"><b data-lead>—</b> · P&amp;L marked to the mid, in dollars (1 tick = 1 cent). The market itself is identical except for each market maker's own trades.</div>
+    </div>
+    <p class="cap" id="live-cap"></p>
+  </section>
+
+  <section id="optimum">
+    <h2><span class="n">02</span>Does it find the optimum on its own?</h2>
+    <div id="optimum-body"></div>
+  </section>
+
+  <section id="regimes">
+    <h2><span class="n">03</span>When the market breaks the formula's assumptions</h2>
+    <div id="regimes-body"></div>
+  </section>
+
+  <section id="robust">
+    <h2><span class="n">04</span>One agent for every market</h2>
+    <div id="robust-body"></div>
+  </section>
+
+  <section id="market">
+    <h2><span class="n">05</span>From the model to a real order book</h2>
+    <div id="market-body"></div>
+  </section>
+
+  <section id="engineering">
+    <h2><span class="n">06</span>How it is built</h2>
+    <div id="engineering-body"></div>
+  </section>
+
+  <section id="refs">
+    <h2><span class="n">07</span>Credits and references</h2>
+    <p>
+      The market-making environments, the reward formulation and the baseline agents follow
+      <a href="https://github.com/JJJerome/mbt_gym">mbt_gym</a> (BSD-3-Clause) by Joseph Jerome, Leandro Sánchez-Betancourt,
+      Rahul Savani and Martin Herdegen. mm-lab is an independent JAX re-implementation with its own extensions; it reuses
+      no upstream code. Mercury is <a href="https://github.com/kido-ops/mercury">kido-ops/mercury</a>, extended from
+      <a href="https://github.com/ko-mode/mercury-exchange-simulator">ko-mode/mercury-exchange-simulator</a> (MIT).
+    </p>
+    <ol class="refs">
+      <li>Jerome, Sánchez-Betancourt, Savani, Herdegen (2023). <i>Mbt-gym: Reinforcement learning for model-based limit order book trading.</i> ICAIF '23.</li>
+      <li>Cartea, Jaimungal, Penalva (2015). <i>Algorithmic and High-Frequency Trading.</i> Cambridge University Press, ch. 10.</li>
+      <li>Avellaneda, Stoikov (2008). <i>High-frequency trading in a limit order book.</i> Quantitative Finance 8(3).</li>
+      <li>Cartea, Jaimungal, Ricci (2014). <i>Buy low, sell high: a high frequency trading perspective.</i> SIAM J. Financial Math.</li>
+      <li>Schulman et al. (2017). <i>Proximal Policy Optimization Algorithms.</i> arXiv:1707.06347.</li>
+      <li>Spooner, Savani (2020). <i>Robust Market Making via Adversarial Reinforcement Learning.</i> IJCAI.</li>
+      <li>Lu et al. (2022). <i>Discovered Policy Optimisation</i> (PureJaxRL). NeurIPS.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <span>mm-lab · simulated markets only · not investment advice</span>
+    <span id="built"></span>
+  </footer>
+</div>
+<div class="tip" id="tip" role="status"></div>
+<script type="module" src="app.js?v=7"></script>
+</body>
+</html>
