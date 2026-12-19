@@ -1,0 +1,26 @@
+{
+ "rollout": [
+  {
+   "trajectories": 1000,
+   "jax_msteps_s": 3.9563319834569715,
+   "numpy_msteps_s": 5.198754901429798,
+   "speedup": 0.7610152927903706
+  },
+  {
+   "trajectories": 10000,
+   "jax_msteps_s": 5.695393281637932,
+   "numpy_msteps_s": 7.482038440705421,
+   "speedup": 0.7612087704137698
+  },
+  {
+   "trajectories": 100000,
+   "jax_msteps_s": 9.016591544075732,
+   "numpy_msteps_s": 7.167890894287701,
+   "speedup": 1.2579141726698593
+  }
+ ],
+ "ppo_msteps_s": 0.1925403869683257,
+ "machine": "Apple M4",
+ "device": "TFRT_CPU_0",
+ "jax": "0.4.38"
+}

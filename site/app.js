@@ -375,11 +375,14 @@ async function main() {
     statsHtml.push(['rl', sgn(((a.rl_full.objective.mean - a.cj.objective.mean) / a.cj.objective.mean) * 100, 0) + '%', 'objective vs the formula once order flow is informed and the agent can see it']);
   }
   statsHtml.push(['cj', pct(mk.cj.objective.mean / bridge.model.cj.objective.mean, 0), 'of the model\'s promised profit that the formula actually earns inside Mercury']);
-  if (bench) statsHtml.push(['', `${f1(bench.ppo_msteps_s)}M`, `simulated market steps per second while training, on a laptop CPU`]);
+  if (robust?.markets?.stress_turbulent) {
+    const g = robust.markets.stress_turbulent.agents;
+    statsHtml.push(['rl', `${sgn((g.generalist.vs_ref.diff / g.cj.objective.mean) * 100, 1)}%`, 'for an agent trained on randomised markets, in a turbulent market it never saw']);
+  }
   $('#stats').innerHTML = statsHtml.map(([c, b, s]) => `<div class="stat ${c}"><b>${b}</b><span>${s}</span></div>`).join('');
 
   renderOptimum($('#optimum-body'), study, crlText ? parsePolicy(crlText) : null, parsePolicy(ccjText), bench);
-  renderRegimes($('#regimes-body'), study);
+  renderRegimes($('#regimes-body'), study, robust);
   renderRobust($('#robust-body'), robust);
   renderMarket($('#market-body'), bridge, parsePolicy(rlText), parsePolicy(cjText));
   renderEngineering($('#engineering-body'), bridge, bench);
@@ -425,7 +428,7 @@ function renderOptimum(root, study, rl, cj, bench) {
   void bench;
 }
 
-function renderRegimes(root, study) {
+function renderRegimes(root, study, robust) {
   if (!study) return para(root, 'Results pending.', 'dim');
   para(root, `The formula is optimal only while its assumptions hold. Real order flow is not Poisson, volatility is not
     constant and some of the people trading against you know more than you do. Each regime below switches on one of those
@@ -448,7 +451,38 @@ function renderRegimes(root, study) {
     const a = study[k].agents;
     return { cells: [NAMES[k], f2(a.cj.objective.mean), f2(a.rl_qt.objective.mean), f2(a.rl_full.objective.mean), { v: study[k].description, cls: 'l' }] };
   }));
-  root.insertAdjacentHTML('beforeend', '<div id="regimes-findings"></div>');
+  const R = (k) => study[k]?.agents;
+  const d = (k, ag) => R(k)[ag].vs_ref;
+  const ci = (v) => `${sgn(v.diff)} [${sgn(v.lo)}, ${sgn(v.hi)}]`;
+  const items = [];
+  if (R('adverse_selection')) {
+    const a = R('adverse_selection');
+    items.push(`<b>The learner wins only where the market carries information.</b> With informed order flow, the informed agent beats the
+      formula by ${ci(d('adverse_selection', 'rl_full'))} per episode (${sgn((d('adverse_selection', 'rl_full').diff / a.cj.objective.mean) * 100, 1)}%). It reads the
+      short-term drift and leans with it: when recent buying has pushed the drift up, it bids closer and asks further away (at mid-episode,
+      bid 0.51 and ask 0.92 price units for a drift of +2, against 0.67 and 0.72 with no drift), which no function of inventory and time
+      can do. Even the blind agent gains ${sgn(d('adverse_selection', 'rl_qt').diff)}: it quotes wider than it does in the textbook market
+      (${f2(R('adverse_selection').rl_qt.depth_mean)} vs ${f2(R('classic').rl_qt.depth_mean)}) and accepts fewer fills, because each fill now carries bad news.`);
+  }
+  if (R('clustered_flow') && R('stochastic_vol')) {
+    items.push(`<b>Two of the "violations" are not violations of anything that matters.</b> Stochastic volatility changes the risk but
+      not the average objective, and clustered (Hawkes) order flow only changes how many orders arrive, which the formula absorbs once it
+      is calibrated to the long-run rate. In both, the formula stays ahead (${ci(d('stochastic_vol', 'rl_qt'))} and
+      ${ci(d('clustered_flow', 'rl_qt'))}); extra state gives the network nothing to exploit.`);
+  }
+  if (R('news_jumps')) {
+    items.push(`<b>Where it breaks: price jumps.</b> News jumps cost the learner about one unit per episode against the formula
+      (${ci(d('news_jumps', 'rl_full'))}), its worst result. Jumps make the formula's job no harder (it never relied on the price path),
+      but they make episode returns far noisier (Sharpe ${f2(R('news_jumps').cj.sharpe)} vs ${f2(R('classic').cj.sharpe)} in the textbook market).
+      The specialist trained there ends up with a worse policy. That is a training failure, not a limit of the network: the
+      generalist of section 04, which saw jumps in only some of its episodes (and trained for longer), gets within
+      ${robust?.markets?.news_jumps ? f2(Math.abs(robust.markets.news_jumps.agents.generalist.vs_ref.diff)) : '—'} of the formula in the same market.`);
+  }
+  if (R('everything')) {
+    items.push(`<b>Combined, the effects cancel.</b> With all four switched on, the informed learner ties the formula
+      (${ci(d('everything', 'rl_full'))}): the edge it earns from reading informed flow is spent learning through the jump noise.`);
+  }
+  root.insertAdjacentHTML('beforeend', `<ol class="find">${items.map((i) => `<li>${i}</li>`).join('')}</ol>`);
 }
 
 function renderRobust(root, robust) {
@@ -469,7 +503,22 @@ function renderRobust(root, robust) {
   const fig = figure(root, 'Each agent minus the formula, per episode', 'paired over 20,000 episodes per market');
   intervalPlot(fig.querySelector('.body'), rows, { zeroLabel: 'formula' });
   legend(fig, [[css('--fx'), 'specialist', true], [css('--rl'), 'generalist (randomised training)', true], [css('--faint'), 'textbook-only agent', true]]);
-  root.insertAdjacentHTML('beforeend', '<div id="robust-findings"></div>');
+  const M = robust.markets, dv = (k, ag) => M[k].agents[ag].vs_ref;
+  const ci = (v) => `${sgn(v.diff)} [${sgn(v.lo)}, ${sgn(v.hi)}]`;
+  const items = [
+    `<b>Randomised training generalises.</b> In the stress market with turbulence and heavy news, stronger than anything in its training
+      distribution, the generalist beats the formula by ${ci(dv('stress_turbulent', 'generalist'))} per episode. The agent trained only on the
+      textbook market loses ${ci(dv('stress_turbulent', 'classic_rl'))} there.`,
+    `<b>It is the safer choice, not the best one.</b> The generalist is closer to the formula than every specialist in the textbook, stochastic-volatility
+      and news markets, but gives up half the specialist's edge under informed flow (${sgn(dv('adverse_selection', 'generalist').diff)} vs
+      ${sgn(dv('adverse_selection', 'specialist').diff)}) and loses ${sgn(dv('clustered_flow', 'generalist').diff)} under clustered flow, where the specialist loses only
+      ${sgn(dv('clustered_flow', 'specialist').diff)}.`,
+    `<b>Out of distribution, a single-market agent is fragile.</b> The textbook-trained agent loses ${sgn(dv('clustered_flow', 'classic_rl').diff)} under clustered flow and
+      ${sgn(dv('everything', 'classic_rl').diff)} when everything is on.`,
+    `<b>Its limit.</b> Heavy informed flow combined with strong clustering beats it: ${ci(dv('stress_informed', 'generalist'))}. It learned to read the drift
+      at the strengths it trained on; beyond them, the formula's simple caution wins.`,
+  ];
+  root.insertAdjacentHTML('beforeend', `<ol class="find">${items.map((i) => `<li>${i}</li>`).join('')}</ol>`);
 }
 
 function renderMarket(root, bridge, rl, cj) {
@@ -543,9 +592,11 @@ function renderEngineering(root, bridge, bench) {
     `<b>Checked against the original.</b> On the textbook market, the port and the NumPy original agree on the mean, spread and final-inventory
       distribution of both baseline agents (tests run the original side by side), and the optimal agent matches its own value function.`,
     `<b>Training never leaves the device.</b> PPO collects 1,024 markets × 200 steps, computes advantages and runs 32 minibatch updates inside
-      one jitted <code>lax.scan</code> (the PureJaxRL pattern).${bench ? ` On an ${bench.machine} CPU that is ${f1(bench.ppo_msteps_s)} million market steps per second
-      including learning; plain simulation runs at up to ${f1(Math.max(...bench.rollout.map((r) => r.jax_msteps_s)))} million steps per second,
-      ${f1(Math.max(...bench.rollout.map((r) => r.speedup)))}× the vectorised NumPy original.` : ''}`,
+      one jitted <code>lax.scan</code> (the PureJaxRL pattern), so one 250-update run is a single compiled program with no Python in the loop.${bench ? `
+      Raw simulation is not where the gain is: on an ${bench.machine} CPU the port runs ${f1(bench.rollout[0].jax_msteps_s)}–${f1(bench.rollout[bench.rollout.length - 1].jax_msteps_s)}
+      million market steps per second, about the same as the original, which is already vectorised in NumPy
+      (${f1(bench.rollout[0].numpy_msteps_s)}–${f1(bench.rollout[bench.rollout.length - 1].numpy_msteps_s)} million). Training, network updates included,
+      runs at ${f2(bench.ppo_msteps_s)} million steps per second.` : ''}`,
     `<b>Bit-identical across platforms.</b> Mercury's tape is reproducible to the last trade on arm64 and wasm32. The learner kept that property:
       the network runs with + − × ÷, <code>floor</code> and a 18-term exp, never libm, and the C++ and WebAssembly tapes hash the same.`,
     `<b>Six upstream bugs.</b> Reading every process line by line turned up six bugs in mbt_gym's model zoo (an OU process that ignores the time

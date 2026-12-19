@@ -6,10 +6,21 @@ in markets that break the formula's assumptions, and finally deployed as an agen
 [Mercury](https://github.com/kido-ops/mercury), a deterministic C++20 exchange simulator, to measure what the
 model gets wrong.
 
-Live research note: **https://mm-lab.vercel.app** *(the market at the top of the page is Mercury compiled to
-WebAssembly, with the trained network quoting in it)*
+Research note: `site/` (static; `python3 -m http.server -d site`). The market at the top of the page is Mercury
+compiled to WebAssembly, with the trained network quoting in it.
 
 <!-- RESULTS:START -->
+## Findings
+
+Objective per episode, PnL − φ∫q²dt − αq_T²; differences are paired over 20,000 identical simulated episodes, with 95% intervals.
+
+1. **It finds the optimum's value, not its policy.** In the textbook market PPO reaches 99.6% of the closed-form optimum (48.63 vs 48.81) while skewing its quotes far less than the formula: the objective is flat where inventory actually lives.
+2. **It beats the formula only where the market carries information.** With informed order flow, the agent that sees the short-term drift wins by +1.56 [+1.42, +1.71] (+3.4%). Stochastic volatility and Hawkes-clustered flow leave the formula ahead.
+3. **Where it breaks: price jumps.** A specialist trained with news jumps loses -0.93 [-1.19, -0.66]; a generalist trained on randomised markets nearly closes the gap, so this is a training failure rather than a capacity limit.
+4. **Randomised training generalises.** In a turbulent stress market beyond its training range, the generalist beats the formula by +2.07 [+1.59, +2.54]; the textbook-only agent loses -1.03 [-1.38, -0.69].
+5. **Inside a real order book the model is off by 3×.** Calibrated to Mercury, the formula is promised 85.7 per 10-minute episode and earns 27.3; the learned agent earns 26.1 (difference -1.17 [-4.44, +2.10], a tie). Inventory carry is not the problem (+4.8); the edge is: each fill keeps 3.7 of the 10.5 ticks quoted, because in Mercury a deep quote mostly fills when the price has come to it.
+
+Raw simulation in JAX runs at about the speed of the original NumPy implementation on CPU; the gain is that rollout, advantages and every PPO update run inside one compiled program. See `results/bench.json`.
 <!-- RESULTS:END -->
 
 ## What is in here
@@ -35,7 +46,7 @@ WebAssembly, with the trained network quoting in it)*
 python3.12 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/pytest -q                       # tests that need the original mbt_gym skip without it
 .venv/bin/python scripts/study.py         # ~70 min on a 10-core laptop CPU
-.venv/bin/python scripts/robust.py        # ~25 min
+.venv/bin/python scripts/robust.py        # ~15 min
 .venv/bin/python scripts/mercury_bridge.py  # needs Mercury built: see below
 .venv/bin/python scripts/build_site.py
 python3 -m http.server -d site 8000
