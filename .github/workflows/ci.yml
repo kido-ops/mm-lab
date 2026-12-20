@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (JAX port)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  upstream:
+    name: Tests against upstream mbt_gym
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Clone mbt_gym at the commit the bugs were found in
+        run: |
+          git clone https://github.com/JJJerome/mbt_gym upstream
+          git -C upstream checkout 1e1aa38ca35c4fa472777e3574f9c907f89bb5b0
+      - run: pip install -e ".[dev]" gym==0.26.2 torch --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: pytest -q

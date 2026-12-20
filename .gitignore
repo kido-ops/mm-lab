@@ -9,3 +9,8 @@ results/quick.json
 .vercel
 .env
 *.egg-info/
+results/run_v2.sh
+results/v2.log
+results/adapt.log
+results/adapt_rl.log
+results/*.log

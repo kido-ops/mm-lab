@@ -65,6 +65,40 @@ def make_cj_policy(p: Params):
     return policy
 
 
+def make_cj_alpha_policy(p: Params):
+    """Cartea-Jaimungal with short-term alpha (Cartea, Jaimungal and Ricci 2014).
+
+    The market here has a drift alpha that mean-reverts at rate zeta and jumps
+    by +eps on every buy market order and -eps on every sell. Expanding the
+    value function to first order in alpha,
+
+        h(t, alpha, q) = h0(t, q) + alpha * q * l(t),   l(t) = (1 - exp(-zeta (T - t))) / zeta,
+
+    and noting that the order that fills a quote also moves alpha, the optimal
+    depths are the classic ones plus two terms:
+
+        bid = bid_CJ - (alpha - eps) * l(t)
+        ask = ask_CJ + (alpha + eps) * l(t)
+
+    `alpha * l` leans the quotes with the expected drift; `eps * l` widens both
+    sides to charge for the adverse move each fill brings. It reads the true
+    alpha from the state, so it gets the same information as the full-state
+    network. The expansion is first order, so it is a strong baseline, not the
+    exact optimum.
+    """
+    base = make_cj_policy(p)
+    zeta, eps, T = p.alpha_mean_reversion, p.alpha_jump, p.terminal_time
+
+    def policy(p_: Params, s: State, key=None):
+        d = base(p_, s, key)
+        ell = (1.0 - jnp.exp(-zeta * (T - s.time))) / zeta
+        bid = jnp.where(d[0] < LARGE_DEPTH, d[0] - (s.alpha - eps) * ell, LARGE_DEPTH)
+        ask = jnp.where(d[1] < LARGE_DEPTH, d[1] + (s.alpha + eps) * ell, LARGE_DEPTH)
+        return jnp.stack([bid, ask])
+
+    return policy
+
+
 def make_as_policy(p: Params, risk_aversion: float = 0.1):
     g, k, sigma, T = risk_aversion, p.fill_exponent, p.volatility, p.terminal_time
 

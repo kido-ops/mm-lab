@@ -1,0 +1,46 @@
+[
+ {
+  "role": "system",
+  "content": "You are writing the quoting rule of a market maker that will trade inside Mercury, a simulated stock exchange\n(a price-time priority limit order book with simulated traders: other market makers, arbitrageurs, institutions, retail).\n\nHow your market maker trades:\n- Every 3 seconds it cancels its quotes and posts one bid and one ask, each for one clip of 50 shares,\n  at a distance from the current mid price that YOU choose, in ticks (1 tick = $0.01). Distance 0 means at the mid.\n- Its inventory q is counted in clips: q = +3 means it is long 150 shares. It can hold at most 20 clips either way.\n- Episodes are 10 minutes (200 quotes); t goes from 0 at the start to 1 at the end of each episode.\n  A trading day is 6.5 hours, i.e. 39 back-to-back episodes, and inventory carries over between episodes.\n\nHow it is scored, per episode:\n  score = PnL - 0.0757 * (time-average of q^2 over the episode) - 0.7566 * (q_end^2 - q_start^2)\n  PnL is marked to the mid and measured in units of 15.23 ticks on one 50-share clip.\n  So inventory is penalised: holding 10 clips for a whole episode costs 7.6 points.\n\nWhat we measured in this market (a fixed-distance probe quoting for two full days):\n  quote distance | chance the quote is filled within a 3 s window | mid move over the next 3 s against the maker after a fill\n    0 ticks |  89.3% | +0.01 ticks\n    2 ticks |  73.8% | -0.13 ticks\n    4 ticks |  60.8% | -0.23 ticks\n    6 ticks |  46.7% | -0.31 ticks\n    8 ticks |  38.7% | -0.48 ticks\n   12 ticks |  27.2% | -0.39 ticks\n   16 ticks |  25.3% | -0.72 ticks\n   24 ticks |   3.5% | -0.55 ticks\n   32 ticks |   2.7% | -0.74 ticks\n   48 ticks |   0.3% | -3.88 ticks\n  The mid moves by about 9.4 ticks (standard deviation) every 3 seconds.\n\nFormula language (same as Mercury's strategy editor): numbers, q, t, + - * / % ** ( ),\ncomparisons and `cond ? a : b`, and the functions abs min max sqrt exp log pow floor ceil round sign tanh clamp(x, lo, hi).\nEach formula is at most 200 characters.\n\nYou answer with two formulas giving the distance from the mid in ticks, as functions of q (inventory in clips, -20..20)\nand t (0..1 through the episode): \"bid\" for the buy quote and \"ask\" for the sell quote. Distances are clamped at 0\n(the mid) and 500 ticks. A larger bid distance makes you less likely to buy; a larger ask distance makes you less\nlikely to sell. Think about the trade-off between earning the spread, getting filled, and the inventory penalty.\n\nReply as JSON: {\"reasoning\": \"<a few sentences>\", \"bid\": \"<formula>\", \"ask\": \"<formula>\"}"
+ },
+ {
+  "role": "user",
+  "content": "Write your first strategy."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"We need to balance the likelihood of getting filled against the inventory penalty and the size of the spread. A moderate distance seems appropriate, and we can adjust based on inventory levels.\", \"bid\": \"clamp(round(4 * abs(q)), 0, 500)\", \"ask\": \"clamp(round(4 * abs(q)), 0, 500)\"}"
+ },
+ {
+  "role": "user",
+  "content": "Result of that strategy on the six training days (234 episodes):\n  score -1.37 per episode (standard error 3.96)\n  PnL 9.26, of which 1.84 from the spread you earned on fills and 7.41 from price moves on the inventory you held\n  12 clips filled per episode, average |q| 10.12 clips\nFor reference, the textbook model-based market maker (Cartea-Jaimungal) scores 23.75 on the same days.\nRevise the formulas to improve the score. Reply in the same JSON format."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"The current strategy seems to be underperforming, likely due to the inventory penalty and the spread earned not being optimal. We need to adjust the distance to better balance the likelihood of getting filled with the inventory penalty and spread. A more dynamic approach might be needed.\", \"bid\": \"clamp(round(3 * abs(q) - 5 * (q < 0) + 5 * (q > 0)), 0, 500)\", \"ask\": \"clamp(round(3 * abs(q) + 5 * (q < 0) - 5 * (q > 0)), 0, 500)\"}"
+ },
+ {
+  "role": "user",
+  "content": "Result of that strategy on the six training days (234 episodes):\n  score -2.47 per episode (standard error 0.52)\n  PnL -2.43, of which -1.01 from the spread you earned on fills and -1.42 from price moves on the inventory you held\n  326 clips filled per episode, average |q| 0.53 clips\nFor reference, the textbook model-based market maker (Cartea-Jaimungal) scores 23.75 on the same days.\nRevise the formulas to improve the score. Reply in the same JSON format."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"The current strategy is overly aggressive, leading to high inventory levels and frequent fills, which are penalized heavily. We need to reduce the frequency of fills and better balance the spread and inventory penalties.\", \"bid\": \"clamp(round(2 * abs(q) - 2 * (q < 0) + 2 * (q > 0)), 0, 500)\", \"ask\": \"clamp(round(2 * abs(q) + 2 * (q < 0) - 2 * (q > 0)), 0, 500)\"}"
+ },
+ {
+  "role": "user",
+  "content": "Result of that strategy on the six training days (234 episodes):\n  score 1.15 per episode (standard error 0.84)\n  PnL 1.30, of which 0.18 from the spread you earned on fills and 1.12 from price moves on the inventory you held\n  315 clips filled per episode, average |q| 0.85 clips\nFor reference, the textbook model-based market maker (Cartea-Jaimungal) scores 23.75 on the same days.\nRevise the formulas to improve the score. Reply in the same JSON format."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"The current strategy is showing some improvement but still has room for optimization. We need to better balance the trade-off between earning the spread and managing inventory to avoid high penalties. A more strategic approach to setting the distances might help.\", \"bid\": \"clamp(round(2.5 * abs(q) - 1 * (q < 0) + 1 * (q > 0)), 0, 500)\", \"ask\": \"clamp(round(2.5 * abs(q) + 1 * (q < 0) - 1 * (q > 0)), 0, 500)\"}"
+ },
+ {
+  "role": "user",
+  "content": "Result of that strategy on the six training days (234 episodes):\n  score 6.12 per episode (standard error 3.42)\n  PnL 10.49, of which 7.94 from the spread you earned on fills and 2.56 from price moves on the inventory you held\n  148 clips filled per episode, average |q| 4.64 clips\nFor reference, the textbook model-based market maker (Cartea-Jaimungal) scores 23.75 on the same days.\nRevise the formulas to improve the score. Reply in the same JSON format."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"The current strategy is showing significant improvement but still has room for optimization. The high spread earnings indicate that the quotes are being set far enough to capture more fills, but the inventory penalties are still high. We need to fine-tune the distances to balance the spread and inventory penalties more effectively.\", \"bid\": \"clamp(round(2.2 * abs(q) - 1.5 * (q < 0) + 1.5 * (q > 0)), 0, 500)\", \"ask\": \"clamp(round(2.2 * abs(q) + 1.5 * (q < 0) - 1.5 * (q > 0)), 0, 500)\"}"
+ }
+]

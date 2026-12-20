@@ -1,0 +1,46 @@
+[
+ {
+  "role": "system",
+  "content": "You are writing the quoting rule of a market maker that will trade inside Mercury, a simulated stock exchange\n(a price-time priority limit order book with simulated traders: other market makers, arbitrageurs, institutions, retail).\n\nHow your market maker trades:\n- Every 3 seconds it cancels its quotes and posts one bid and one ask, each for one clip of 50 shares,\n  at a distance from the current mid price that YOU choose, in ticks (1 tick = $0.01). Distance 0 means at the mid.\n- Its inventory q is counted in clips: q = +3 means it is long 150 shares. It can hold at most 20 clips either way.\n- Episodes are 10 minutes (200 quotes); t goes from 0 at the start to 1 at the end of each episode.\n  A trading day is 6.5 hours, i.e. 39 back-to-back episodes, and inventory carries over between episodes.\n\nHow it is scored, per episode:\n  score = PnL - 0.0757 * (time-average of q^2 over the episode) - 0.7566 * (q_end^2 - q_start^2)\n  PnL is marked to the mid and measured in units of 15.23 ticks on one 50-share clip.\n  So inventory is penalised: holding 10 clips for a whole episode costs 7.6 points.\n\nWhat we measured in this market (a fixed-distance probe quoting for two full days):\n  quote distance | chance the quote is filled within a 3 s window | mid move over the next 3 s against the maker after a fill\n    0 ticks |  89.3% | +0.01 ticks\n    2 ticks |  73.8% | -0.13 ticks\n    4 ticks |  60.8% | -0.23 ticks\n    6 ticks |  46.7% | -0.31 ticks\n    8 ticks |  38.7% | -0.48 ticks\n   12 ticks |  27.2% | -0.39 ticks\n   16 ticks |  25.3% | -0.72 ticks\n   24 ticks |   3.5% | -0.55 ticks\n   32 ticks |   2.7% | -0.74 ticks\n   48 ticks |   0.3% | -3.88 ticks\n  The mid moves by about 9.4 ticks (standard deviation) every 3 seconds.\n\nFormula language (same as Mercury's strategy editor): numbers, q, t, + - * / % ** ( ),\ncomparisons and `cond ? a : b`, and the functions abs min max sqrt exp log pow floor ceil round sign tanh clamp(x, lo, hi).\nEach formula is at most 200 characters.\n\nYou answer with two formulas giving the distance from the mid in ticks, as functions of q (inventory in clips, -20..20)\nand t (0..1 through the episode): \"bid\" for the buy quote and \"ask\" for the sell quote. Distances are clamped at 0\n(the mid) and 500 ticks. A larger bid distance makes you less likely to buy; a larger ask distance makes you less\nlikely to sell. Think about the trade-off between earning the spread, getting filled, and the inventory penalty.\n\nReply as JSON: {\"reasoning\": \"<a few sentences>\", \"bid\": \"<formula>\", \"ask\": \"<formula>\"}"
+ },
+ {
+  "role": "user",
+  "content": "Write your first strategy."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"We need to balance the probability of getting filled with the inventory penalty. A moderate distance seems optimal, as it offers a good chance of getting filled while not incurring too much inventory risk.\", \"bid\": \"clamp(2 * abs(q), 0, 500)\", \"ask\": \"clamp(2 * abs(q), 0, 500)\"}"
+ },
+ {
+  "role": "user",
+  "content": "Result of that strategy on the six training days (234 episodes):\n  score -23.18 per episode (standard error 7.77)\n  PnL -0.67, of which 5.55 from the spread you earned on fills and -6.22 from price moves on the inventory you held\n  25 clips filled per episode, average |q| 14.32 clips\nFor reference, the textbook model-based market maker (Cartea-Jaimungal) scores 23.75 on the same days.\nRevise the formulas to improve the score. Reply in the same JSON format."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"The current strategy did not perform well, likely due to holding too much inventory. We need to reduce the inventory risk by decreasing the quote distance, especially when holding significant positions.\", \"bid\": \"clamp(1 * abs(q), 0, 500)\", \"ask\": \"clamp(1 * abs(q), 0, 500)\"}"
+ },
+ {
+  "role": "user",
+  "content": "Result of that strategy on the six training days (234 episodes):\n  score -17.75 per episode (standard error 8.78)\n  PnL 3.00, of which 11.17 from the spread you earned on fills and -8.17 from price moves on the inventory you held\n  72 clips filled per episode, average |q| 14.52 clips\nFor reference, the textbook model-based market maker (Cartea-Jaimungal) scores 23.75 on the same days.\nRevise the formulas to improve the score. Reply in the same JSON format."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"The previous strategy still holds too much inventory, leading to significant penalties. We need to further reduce the quote distance, especially for larger inventory positions, to minimize the inventory risk.\", \"bid\": \"clamp(0.5 * abs(q), 0, 500)\", \"ask\": \"clamp(0.5 * abs(q), 0, 500)\"}"
+ },
+ {
+  "role": "user",
+  "content": "Result of that strategy on the six training days (234 episodes):\n  score 2.78 per episode (standard error 8.72)\n  PnL 12.60, of which 10.93 from the spread you earned on fills and 1.68 from price moves on the inventory you held\n  218 clips filled per episode, average |q| 9.02 clips\nFor reference, the textbook model-based market maker (Cartea-Jaimungal) scores 23.75 on the same days.\nRevise the formulas to improve the score. Reply in the same JSON format."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"The current strategy is now performing better, but still not as well as the textbook model. We need to further optimize the quote distance to balance the probability of getting filled with the inventory penalty, and also consider the impact of price moves.\", \"bid\": \"clamp(0.25 * abs(q), 0, 500)\", \"ask\": \"clamp(0.25 * abs(q), 0, 500)\"}"
+ },
+ {
+  "role": "user",
+  "content": "Result of that strategy on the six training days (234 episodes):\n  score 6.51 per episode (standard error 8.34)\n  PnL 16.32, of which 5.06 from the spread you earned on fills and 11.25 from price moves on the inventory you held\n  285 clips filled per episode, average |q| 7.85 clips\nFor reference, the textbook model-based market maker (Cartea-Jaimungal) scores 23.75 on the same days.\nRevise the formulas to improve the score. Reply in the same JSON format."
+ },
+ {
+  "role": "assistant",
+  "content": "{\"reasoning\": \"The current strategy is performing better, but still not reaching the score of the textbook model. We need to further fine-tune the quote distance to ensure a better balance between getting filled and minimizing inventory risk. Additionally, we should consider the impact of price moves more effectively.\", \"bid\": \"clamp(0.2 * abs(q), 0, 500)\", \"ask\": \"clamp(0.2 * abs(q), 0, 500)\"}"
+ }
+]

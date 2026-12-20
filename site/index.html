@@ -7,10 +7,16 @@
 <meta name="description" content="A reinforcement-learning market maker trained on thousands of simulated markets in JAX, checked against the closed-form optimum, stress-tested where the formula's assumptions fail, then deployed inside Mercury, a C++ exchange, to measure what the model gets wrong.">
 <meta property="og:title" content="Learning to make markets">
 <meta property="og:description" content="A learned market maker against the closed-form optimum: in the textbook market, in markets that break its assumptions, and inside a real matching engine.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mm-lab-livid.vercel.app/">
+<meta property="og:image" content="https://mm-lab-livid.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=5">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050505'/%3E%3Cpath d='M6 21h8v-4H6zM18 15h8v-4h-8z' fill='%235fd4c4'/%3E%3Cpath d='M15 16h2' stroke='%23ffa31a' stroke-width='2'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -21,6 +27,7 @@
       <a href="#live">Live</a>
       <a href="#optimum">Optimum</a>
       <a href="#regimes">Regimes</a>
+      <a href="#risk">Risk</a>
       <a href="#market">In the market</a>
       <a href="#engineering">Engineering</a>
       <a href="https://github.com/kido-ops/mm-lab">GitHub</a>
@@ -41,13 +48,14 @@
   </header>
 
   <section id="live">
-    <h2><span class="n">01</span>Same market, two market makers</h2>
+    <h2><span class="n">01</span>Same market, three market makers</h2>
     <p>
-      Two copies of Mercury's agent-based market run below with the same random seed: market makers, retail
+      Three copies of Mercury's agent-based market run below with the same random seed: market makers, retail
       flow, trend followers, informed traders and institutions, all trading through the C++ matching engine
-      compiled to WebAssembly. In one copy the extra market maker is the <span class="k-rl">learned policy</span>; in the
-      other it is the <span class="k-cj">formula</span>. Each quotes one 50-lot clip per side and re-quotes every 3 seconds of
-      market time.
+      compiled to WebAssembly. In each copy one extra market maker quotes a 50-lot clip per side and re-quotes
+      every 3 seconds of market time: the <span class="k-rl">learned policy</span>, the <span class="k-cj">formula</span>,
+      or <span class="k-fx">your own rule</span>. Set your half-spread and how hard you lean against inventory, then hit
+      the market with a shock: it lands in all three copies at the same instant.
     </p>
     <div class="live" id="duel">
       <div class="bar">
@@ -55,7 +63,18 @@
         <div class="ctl">
           <button type="button" data-play aria-pressed="true">Pause</button>
           <button type="button" data-reseed>New seed</button>
+          <button type="button" data-share>Share this run</button>
+          <label title="Use the versions tuned on Mercury's own order book (section 06)"><input type="checkbox" data-tuned> Tuned in Mercury</label>
           <label>Speed <input type="range" data-speed min="30" max="1200" step="30" value="120" aria-label="Simulation speed"></label>
+        </div>
+      </div>
+      <div class="bar shocks">
+        <span>Shock all three</span>
+        <div class="ctl">
+          <button type="button" data-shock="up">News +2%</button>
+          <button type="button" data-shock="down">News −2%</button>
+          <button type="button" data-shock="sell">Forced seller</button>
+          <button type="button" data-shock="pull">Liquidity pull</button>
         </div>
       </div>
       <div class="cards">
@@ -71,9 +90,25 @@
           <dl><dt>Inventory</dt><dd data-inv>0</dd><dt>Volume traded</dt><dd data-fills>0</dd><dt>Quoted spread</dt><dd data-spread>—</dd></dl>
           <div class="invtrack" aria-hidden="true"><i data-invbar></i></div>
         </div>
+        <div class="card" data-side="you" style="--c:var(--fx)">
+          <span class="who">You</span>
+          <b class="pnl" data-pnl>$0</b>
+          <dl><dt>Inventory</dt><dd data-inv>0</dd><dt>Volume traded</dt><dd data-fills>0</dd><dt>Quoted spread</dt><dd data-spread>—</dd></dl>
+          <div class="invtrack" aria-hidden="true"><i data-invbar></i></div>
+          <div class="knobs">
+            <label>Half-spread <b data-width-v>10 ticks</b><input type="range" data-width min="2" max="30" step="1" value="10" aria-label="Your half-spread in ticks"></label>
+            <label>Inventory lean <b data-lean-v>1.0 ticks / clip</b><input type="range" data-lean min="0" max="4" step="0.1" value="1" aria-label="How far your quotes lean per clip of inventory"></label>
+          </div>
+        </div>
       </div>
-      <canvas class="race" role="img" aria-label="Cumulative P&amp;L of both market makers over time"></canvas>
-      <div class="foot"><b data-lead>—</b> · P&amp;L marked to the mid, in dollars (1 tick = 1 cent). The market itself is identical except for each market maker's own trades.</div>
+      <div class="split">
+        <canvas class="race" role="img" aria-label="Cumulative P&amp;L of the three market makers over time"></canvas>
+        <div class="book" aria-label="Order book of the learned market">
+          <div class="bh">Book · learned <span>▮ its quotes</span></div>
+          <div data-book></div>
+        </div>
+      </div>
+      <div class="foot"><b data-lead>—</b> · <span data-log></span> P&amp;L marked to the mid, in dollars (1 tick = 1 cent).</div>
     </div>
     <p class="cap" id="live-cap"></p>
   </section>
@@ -93,18 +128,23 @@
     <div id="robust-body"></div>
   </section>
 
+  <section id="risk">
+    <h2><span class="n">05</span>Risk, not just return</h2>
+    <div id="risk-body"></div>
+  </section>
+
   <section id="market">
-    <h2><span class="n">05</span>From the model to a real order book</h2>
+    <h2><span class="n">06</span>From the model to a real order book</h2>
     <div id="market-body"></div>
   </section>
 
   <section id="engineering">
-    <h2><span class="n">06</span>How it is built</h2>
+    <h2><span class="n">07</span>How it is built</h2>
     <div id="engineering-body"></div>
   </section>
 
   <section id="refs">
-    <h2><span class="n">07</span>Credits and references</h2>
+    <h2><span class="n">08</span>Credits and references</h2>
     <p>
       The market-making environments, the reward formulation and the baseline agents follow
       <a href="https://github.com/JJJerome/mbt_gym">mbt_gym</a> (BSD-3-Clause) by Joseph Jerome, Leandro Sánchez-Betancourt,
@@ -120,6 +160,7 @@
       <li>Schulman et al. (2017). <i>Proximal Policy Optimization Algorithms.</i> arXiv:1707.06347.</li>
       <li>Spooner, Savani (2020). <i>Robust Market Making via Adversarial Reinforcement Learning.</i> IJCAI.</li>
       <li>Lu et al. (2022). <i>Discovered Policy Optimisation</i> (PureJaxRL). NeurIPS.</li>
+      <li>Rubinstein, Kroese (2004). <i>The Cross-Entropy Method.</i> Springer.</li>
     </ol>
   </section>
 
@@ -129,6 +170,6 @@
   </footer>
 </div>
 <div class="tip" id="tip" role="status"></div>
-<script type="module" src="app.js?v=12"></script>
+<script type="module" src="app.js?v=23"></script>
 </body>
 </html>
